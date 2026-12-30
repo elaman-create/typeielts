@@ -19,6 +19,8 @@
 .burst-bad{color:var(--bad);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .burst-missed{color:var(--bad)}
 .burst-current{color:var(--text)}
+.burst-ok.burst-current{color:var(--good)}
+.burst-bad.burst-current{color:var(--bad)}
 .burst-fixed{color:var(--warn);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 @keyframes burst-caret{50%{box-shadow:inset 0 -3px 0 transparent}}
 @media (prefers-reduced-motion:reduce){.burst-current{animation:none}}
