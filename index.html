@@ -728,5 +728,822 @@ window.__tiFx={grade:grade,starsFor:starsFor,computeScore:computeScore,
   micro:function(){return micro}};
 })();
 </script>
+<style>
+/* ===== 语境阅读增量功能（朗读 / 难度 / 译文 / 短文打字）===== */
+.ti-rd-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:14px;max-width:100%;box-sizing:border-box}
+.ti-rd-group-label{font-size:12px;color:var(--dim,#64748b);margin-right:-4px;white-space:nowrap}
+.ti-rd-btn{appearance:none;border:1px solid var(--border,#e2e8f0);background:var(--surface,#fff);color:var(--text,#1e293b);border-radius:999px;padding:6px 14px;font-size:14px;line-height:1.35;cursor:pointer;transition:border-color .18s,color .18s,background .18s;white-space:nowrap}
+.ti-rd-btn:hover{border-color:var(--accent,#0f766e);color:var(--accent,#0f766e)}
+.ti-rd-btn:focus-visible,.ti-rd-seg button:focus-visible{outline:2px solid var(--accent,#0f766e);outline-offset:2px}
+.ti-rd-btn[aria-pressed="true"]{border-color:var(--accent,#0f766e);color:var(--accent,#0f766e);background:color-mix(in srgb,var(--accent,#0f766e) 10%,transparent);font-weight:600}
+.ti-rd-btn-primary{background:var(--accent,#0f766e);border-color:var(--accent,#0f766e);color:var(--on-accent,#fff);font-weight:600}
+.ti-rd-btn-primary:hover{color:var(--on-accent,#fff);opacity:.92}
+.ti-rd-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--border,#e2e8f0);border-radius:999px;background:var(--surface2,#eef2f7);max-width:100%}
+.ti-rd-seg button{appearance:none;border:0;background:transparent;color:var(--dim,#64748b);border-radius:999px;padding:5px 12px;font-size:13px;line-height:1.35;min-height:32px;cursor:pointer;white-space:nowrap;transition:background .18s,color .18s}
+.ti-rd-seg button[aria-pressed="true"]{background:var(--accent,#0f766e);color:var(--on-accent,#fff);font-weight:600}
+.ti-rd-trans{flex:1 1 100%;box-sizing:border-box;border:1px solid var(--border,#e2e8f0);border-radius:var(--radius,14px);background:color-mix(in srgb,var(--surface,#fff) 72%,var(--surface2,#eef2f7) 28%);padding:14px 18px 16px;animation:ti-rd-in .28s ease-out both}
+.ti-rd-trans h3{font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--accent,#0f766e);margin:0 0 6px}
+.ti-rd-trans p{margin:0;font-size:15px;line-height:1.95;color:var(--text,#1e293b)}
+@keyframes ti-rd-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.ti-rd-hl{cursor:pointer}
+/* --- 短文打字界面（复用高频连击：无外框、流式排版、微反馈）--- */
+.ti-rd-type{position:fixed;inset:0;z-index:80;overflow-y:auto;overscroll-behavior:contain;background:var(--bg,#f8fafc);color:var(--text,#1e293b);animation:ti-rd-in .25s ease-out both}
+.ti-rd-type-inner{box-sizing:border-box;width:100%;max-width:920px;margin:0 auto;padding:22px 20px calc(36px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.ti-rd-type-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.ti-rd-type-title{font-size:20px;font-weight:700}
+.ti-rd-type-stats{margin-left:auto;font-size:13px;color:var(--dim,#64748b);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ti-rd-type-stats strong{color:var(--accent,#0f766e);font-weight:700}
+.ti-rd-type-hint{padding-top:8px;font-size:13px;line-height:1.6;color:var(--dim,#64748b)}
+.ti-rd-type-text{position:relative;width:100%;max-width:100%;box-sizing:border-box;margin-top:10px;padding:1.15em .1em .5em;border:none;border-radius:0;background:transparent;box-shadow:none;outline:none;overflow-wrap:break-word;word-break:break-word;white-space:normal;text-align:left;font-family:"JetBrains Mono","Fira Code",ui-monospace,Menlo,monospace;font-weight:500;letter-spacing:.02em;font-size:clamp(1.28rem,2.7vw,1.68rem);line-height:2.08;cursor:text;-webkit-tap-highlight-color:transparent}
+.ti-rd-word{position:relative;display:inline-block;white-space:nowrap;vertical-align:baseline}
+.ti-rd-ch{position:relative;z-index:1;color:var(--dim,#64748b)}
+.ti-rd-ch.ti-rd-ok{color:var(--good,#10b981)}
+.ti-rd-ch.ti-rd-bad{color:var(--bad,#ef4444);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.ti-rd-ch.ti-rd-fixed{color:var(--warn,#f59e0b);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.ti-rd-space{white-space:pre}
+.ti-rd-caret{position:absolute;left:0;top:0;z-index:0;border-radius:7px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent,#0f766e) 26%,transparent),color-mix(in srgb,var(--accent,#0f766e) 13%,transparent) 55%,color-mix(in srgb,var(--accent,#0f766e) 22%,transparent));border:1px solid color-mix(in srgb,var(--accent,#0f766e) 48%,transparent);box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 38%,transparent),inset 0 -2px 0 color-mix(in srgb,var(--accent,#0f766e) 28%,transparent),0 2px 8px color-mix(in srgb,var(--accent,#0f766e) 20%,transparent);pointer-events:none;will-change:transform,width,height;transition:transform 240ms cubic-bezier(.3,.65,.25,1),width 240ms cubic-bezier(.3,.65,.25,1),height 240ms cubic-bezier(.3,.65,.25,1)}
+.ti-rd-micro{position:absolute;left:50%;bottom:calc(100% - .42em);z-index:2;transform:translateX(-50%);padding:2px 9px;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 38%,transparent);background:color-mix(in srgb,var(--surface,#fff) 68%,transparent);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);font-family:system-ui,-apple-system,sans-serif;font-size:11px;font-weight:700;letter-spacing:.09em;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none;animation:ti-rd-float 1.6s ease-out forwards}
+.ti-rd-micro .ti-rd-wpm{font-weight:600;opacity:.72;letter-spacing:.02em}
+.ti-rd-perfect{color:#b45309;text-shadow:0 0 12px rgba(245,179,1,.45)}
+.dark .ti-rd-perfect{color:#fbbf24}
+.ti-rd-great{color:#0f766e}
+.dark .ti-rd-great{color:#2dd4bf}
+.ti-rd-good-tier{color:var(--dim,#64748b);opacity:.92}
+@keyframes ti-rd-float{0%{opacity:0;transform:translate(-50%,38%) scale(.92)}14%{opacity:1;transform:translate(-50%,0) scale(1)}68%{opacity:1}100%{opacity:0;transform:translate(-50%,-46%) scale(.98)}}
+.ti-rd-type-done{margin-top:20px;padding:18px;border:1px solid var(--border,#e2e8f0);border-radius:var(--radius,14px);background:var(--surface,#fff);text-align:center;animation:ti-rd-in .3s ease-out both}
+.ti-rd-type-done h3{margin:0;font-size:18px;font-weight:700}
+.ti-rd-type-done p{margin:6px 0 0;font-size:14px;color:var(--dim,#64748b);font-variant-numeric:tabular-nums}
+.ti-rd-type-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
+.ti-rd-type-foot{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.ti-rd-hidden-input{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;border:0;padding:0;font-size:16px;pointer-events:none}
+@media (max-width:640px){
+.ti-rd-type-inner{padding:16px 14px calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.ti-rd-type-stats{margin-left:0;flex:1 1 100%}
+.ti-rd-btn{padding:6px 11px;font-size:13px}
+.ti-rd-seg button{padding:5px 9px;font-size:12.5px}
+}
+@media (prefers-reduced-motion:reduce){
+.ti-rd-trans,.ti-rd-type,.ti-rd-type-done{animation:none}
+.ti-rd-caret{transition:none}
+.ti-rd-micro{animation:none;opacity:1}
+}
+</style>
+<script>
+(function(){
+'use strict';
+/* ============================================================
+   语境阅读增量增强层：仅挂载到「语境阅读」区域，
+   不修改 React 束、不改其他模式 / 计分 / 词库 / 结算。
+   1) 朗读全文 + 英/美切换   2) 难度调节（目标词不变）
+   3) 全文译文               4) 短文打字（复用高频连击机制）
+   ============================================================ */
+var SESSION_KEY='typeielts-session-v1';
+function escRe(s){return String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+function norm(s){return String(s||'').replace(/\s+/g,' ').trim()}
+function firstSense(t){var s=String(t||'').split(/[；;]/)[0].trim();return s||String(t||'').trim()}
+function sessionData(){
+  try{var raw=localStorage.getItem(SESSION_KEY);return raw?JSON.parse(raw):null}catch(e){return null}
+}
+
+/* ---------- 与本地模板一一对应的译文 ---------- */
+var INTRO_EN='In recent years, scholars and policymakers have paid increasing attention to the forces that reshape modern society.';
+var INTRO_CN='近年来，学者和政策制定者越来越关注那些重塑现代社会的力量。';
+var OUTRO_EN='Taken together, these observations suggest that informed, patient and cooperative action remains the most reliable path forward.';
+var OUTRO_CN='总的来看，这些观察表明，明智、耐心且合作的行动仍是最可靠的前进道路。';
+var FILLER_CN={
+'Researchers have long debated how such changes shape everyday life in modern societies.':'研究人员长期以来一直在争论，这类变化如何塑造现代社会的日常生活。',
+'In many countries, governments are under pressure to respond with clear and practical policies.':'在许多国家，政府面临压力，需要出台清晰而务实的政策来应对。',
+'The evidence collected over the past two decades points in a consistent direction.':'过去二十年收集到的证据指向了一个一致的方向。',
+'For ordinary families, these developments are not abstract ideas but daily realities.':'对普通家庭而言，这些发展不是抽象概念，而是日常现实。',
+'Experts argue that early action is far cheaper than dealing with the damage later.':'专家认为，及早行动远比事后处理损害要划算得多。',
+'Public attitudes, however, do not always follow the findings of academic studies.':'然而，公众的态度并不总是跟随学术研究的结论。',
+'Education plays a central role in helping people understand and adapt to change.':'教育在帮助人们理解并适应变化方面发挥着核心作用。',
+'Without careful planning, short-term gains may create serious long-term problems.':'如果缺乏周密规划，短期收益可能会造成严重的长期问题。',
+'International cooperation is widely regarded as part of any lasting solution.':'国际合作被广泛视为任何持久解决方案的一部分。',
+'Ultimately, the choices made today will define the quality of life for future generations.':'归根结底，今天所做的选择将决定子孙后代的生活质量。'
+};
+var FILLER_EN=Object.keys(FILLER_CN);
+
+function templateSentence(w){
+  if(/^adj/.test(w.pos||'')||/^adv/.test(w.pos||''))
+    return 'It is '+w.word+' that communities recognise both the opportunities and the risks involved in this process.';
+  if(/^v/.test(w.pos||''))
+    return 'Communities that '+w.word+' these challenges early are more likely to succeed in the long run.';
+  return 'The idea of '+w.word+' is frequently mentioned when experts discuss how societies should respond.';
+}
+function templateCn(w){
+  var sense=firstSense(w.translation);
+  if(/^adj/.test(w.pos||'')||/^adv/.test(w.pos||''))
+    return '正是「'+w.word+'（'+sense+'）」这一点，让社区认识到这一过程中既有机遇也有风险。';
+  if(/^v/.test(w.pos||''))
+    return '那些及早'+sense+'这些挑战的社区，更有可能在长期取得成功。（'+w.word+'）';
+  return '当专家讨论社会应如何应对时，「'+w.word+'（'+sense+'）」这一概念经常被提及。';
+}
+/* 按本地生成逻辑重构原文并配对译文；重构一致时译文与原文逐句对应 */
+function translateOriginal(passage,group){
+  var en=[INTRO_EN],cn=[INTRO_CN];
+  group.forEach(function(w,i){
+    var ex=String(w.exampleEn||'').trim();
+    if(ex&&ex.toLowerCase().indexOf(String(w.word).toLowerCase())>=0){
+      en.push(/\.$/.test(ex)?ex:ex+'.');
+      cn.push(String(w.exampleCn||'').trim()||templateCn(w));
+    }else{
+      en.push(templateSentence(w));
+      cn.push(templateCn(w));
+    }
+    var f=FILLER_EN[i%FILLER_EN.length];
+    if(f){en.push(f);cn.push(FILLER_CN[f]);}
+  });
+  en.push(OUTRO_EN);cn.push(OUTRO_CN);
+  if(norm(en.join(' '))===norm(passage))return cn.join('');
+  /* 兜底：逐句匹配已知句式 / 例句 */
+  var sentences=String(passage).match(/[^.!?]+[.!?]+["']?/g)||[passage];
+  return sentences.map(function(raw){
+    var s=norm(raw);
+    if(s===INTRO_EN)return INTRO_CN;
+    if(s===OUTRO_EN)return OUTRO_CN;
+    if(FILLER_CN[s])return FILLER_CN[s];
+    for(var i=0;i<group.length;i++){
+      var w=group[i],ex=norm(w.exampleEn);
+      if(ex&&(s===ex||s===ex+'.')&&w.exampleCn)return w.exampleCn;
+      if(s===templateSentence(w))return templateCn(w);
+    }
+    for(var j=0;j<group.length;j++){
+      if(s.toLowerCase().indexOf(String(group[j].word).toLowerCase())>=0)
+        return '本句含目标词「'+group[j].word+'」，意为「'+firstSense(group[j].translation)+'」，请结合上下文理解。';
+    }
+    return '';
+  }).filter(Boolean).join('');
+}
+
+/* ---------- 基础难度短文：目标词全部保留，仅换配角词汇与句式 ---------- */
+var BASIC_FILLERS=[
+['This is easy to see at school and at home.','这在学校和家里都很容易看到。'],
+['Many people think about this in their daily life.','许多人在日常生活中都会想到这一点。'],
+['Good habits can help us step by step.','好习惯能一步一步帮助我们。'],
+['We can learn from others and do better.','我们可以向他人学习，做得更好。'],
+['Small actions today can bring big changes tomorrow.','今天的小行动能带来明天的大变化。']
+];
+function basicSentence(w,i){
+  var word=w.word,sense=firstSense(w.translation),pos=w.pos||'',v=i%3;
+  var ex=String(w.exampleEn||'').trim();
+  if(ex&&ex.length<=90&&ex.toLowerCase().indexOf(String(word).toLowerCase())>=0&&w.exampleCn){
+    return[/\.$/.test(ex)?ex:ex+'.',String(w.exampleCn).trim()];
+  }
+  if(word.indexOf(' ')>=0){
+    return['People use the phrase '+word+' in daily life and at school.','人们在日常生活和学校里会用到「'+word+'（'+sense+'）」这个短语。'];
+  }
+  if(/^adv/.test(pos)){
+    var advSense=sense.replace(/地$/,'');
+    if(v===0)return['People should act '+word+' when they face a new problem.','面对新问题时，人们应该'+advSense+'地行动。（'+word+'）'];
+    if(v===1)return['Students learn '+word+' when they read a little every day.','学生每天读一点，就能'+advSense+'地学习。（'+word+'）'];
+    return['Families work '+word+' when they plan well and help each other.','当计划得好、互相帮助时，家庭做事就能'+advSense+'地推进。（'+word+'）'];
+  }
+  if(/^adj/.test(pos)&&/^(afraid|asleep|alone|aware|alive|awake|ashamed|alike)$/.test(word)){
+    return['People often feel '+word+' when life changes in a big way.','当生活发生大变化时，人们常常感到'+sense+'。（'+word+'）'];
+  }
+  if(/^adj/.test(pos)){
+    if(v===0)return['A '+word+' idea can help people in daily life.','一个'+sense.replace(/的$/,'')+'的想法能帮助人们的日常生活。（'+word+'）'];
+    if(v===1)return['A '+word+' plan can help people feel safe and ready.','一个'+sense.replace(/的$/,'')+'的计划能让人们感到安心、有所准备。（'+word+'）'];
+    return['A '+word+' way of learning helps students ask questions and learn from mistakes.','一种'+sense.replace(/的$/,'')+'的学习方式，能帮助学生提问并从错误中学习。（'+word+'）'];
+  }
+  if(/^v/.test(pos)){
+    if(v===0)return['People can '+word+' step by step when they face a new problem.','面对新问题时，人们可以一步一步地'+sense+'。（'+word+'）'];
+    if(v===1)return['Students learn to '+word+' at school and at home.','学生在学校和家里学习如何'+sense+'。（'+word+'）'];
+    return['We should '+word+' early and learn from the result.','我们应该及早'+sense+'，并从结果中学习。（'+word+'）'];
+  }
+  if(v===0)return['The idea of '+word+' is easy to understand in daily life.','「'+word+'（'+sense+'）」这个概念在日常生活中很容易理解。'];
+  if(v===1)return['Many people talk about '+word+' at school and at home.','许多人在学校和家里都会谈到「'+word+'（'+sense+'）」。'];
+  return['In daily life, '+word+' matters to many families.','在日常生活中，「'+word+'（'+sense+'）」对许多家庭都很重要。'];
+}
+function generateBasic(group){
+  var en=['Today, many people talk about change in daily life.'];
+  var cn=['如今，许多人都在谈论日常生活中的变化。'];
+  group.forEach(function(w,i){
+    var pair=basicSentence(w,i);
+    en.push(pair[0]);cn.push(pair[1]);
+    var f=BASIC_FILLERS[i%BASIC_FILLERS.length];
+    en.push(f[0]);cn.push(f[1]);
+  });
+  en.push('In short, learning a little every day is a good way to grow.');
+  cn.push('总之，每天学一点，是成长的好方法。');
+  var text=en.join(' ');
+  /* 核心约束兜底：每个目标词必须出现在短文中 */
+  group.forEach(function(w){
+    if(text.toLowerCase().indexOf(String(w.word).toLowerCase())<0){
+      text+=' The word '+w.word+' is important in daily life.';
+      cn.push('「'+w.word+'（'+firstSense(w.translation)+'）」这个词在日常生活中很重要。');
+    }
+  });
+  return {text:text,cn:cn.join('')};
+}
+
+/* ---------- 单词级微反馈分级（与高频连击一致） ---------- */
+function grade(wpm,clean,bad){
+  if(clean&&wpm>=52)return{label:'EXCELLENT',points:150,cls:'ti-rd-perfect'};
+  if(clean&&wpm>=36)return{label:'GREAT',points:100,cls:'ti-rd-great'};
+  if(clean)return{label:'GOOD',points:60,cls:'ti-rd-good-tier'};
+  if(bad>0)return{label:'GOOD',points:20,cls:'ti-rd-good-tier'};
+  return{label:'GOOD',points:40,cls:'ti-rd-good-tier'};
+}
+
+/* ---------- 状态 ---------- */
+var rd={
+  key:'',group:[],original:'',basic:null,
+  difficulty:'ielts',accent:'uk',showTrans:false,
+  speaking:false,paused:false,speechGen:0,remaining:0,
+  section:null,article:null,bar:null,els:null,lastTrans:'',
+  typing:null
+};
+function currentText(){
+  return rd.difficulty==='basic'&&rd.basic?rd.basic.text:rd.original;
+}
+function currentCn(){
+  return rd.difficulty==='basic'&&rd.basic?rd.basic.cn:translateOriginal(rd.original,rd.group);
+}
+
+/* ---------- 朗读全文（speechSynthesis，英/美切换） ---------- */
+function pickVoice(lang){
+  try{
+    var voices=window.speechSynthesis.getVoices()||[];
+    var exact=voices.filter(function(v){return v.lang&&v.lang.replace('_','-').toLowerCase()===lang.toLowerCase()});
+    if(exact.length)return exact[0];
+    var pre=voices.filter(function(v){return v.lang&&v.lang.toLowerCase().indexOf(lang.slice(0,2))===0});
+    return pre[0]||null;
+  }catch(e){return null}
+}
+function stopSpeech(){
+  rd.speechGen++;rd.speaking=false;rd.paused=false;rd.remaining=0;
+  try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}
+  syncBar();
+}
+function startSpeech(){
+  var text=currentText();if(!text)return;
+  if(!('speechSynthesis' in window))return;
+  try{window.__tiPronounce&&window.__tiPronounce.stop()}catch(e){}
+  var gen=++rd.speechGen;
+  try{window.speechSynthesis.cancel()}catch(e){}
+  var lang=rd.accent==='uk'?'en-GB':'en-US';
+  var voice=pickVoice(lang);
+  var sentences=text.match(/[^.!?]+[.!?]+["']?/g)||[text];
+  sentences=sentences.map(function(s){return s.trim()}).filter(Boolean);
+  rd.speaking=true;rd.paused=false;rd.remaining=sentences.length;
+  sentences.forEach(function(s){
+    var u=new SpeechSynthesisUtterance(s);
+    u.lang=lang;if(voice)u.voice=voice;u.rate=0.95;u.pitch=1;
+    var done=function(){
+      if(gen!==rd.speechGen)return;
+      rd.remaining--;
+      if(rd.remaining<=0){rd.speaking=false;rd.paused=false;syncBar();}
+    };
+    u.onend=done;u.onerror=done;
+    window.speechSynthesis.speak(u);
+  });
+  syncBar();
+}
+function toggleSpeech(){
+  if(rd.speaking&&!rd.paused){
+    try{window.speechSynthesis.pause()}catch(e){}
+    rd.paused=true;syncBar();return;
+  }
+  if(rd.speaking&&rd.paused){
+    try{window.speechSynthesis.resume()}catch(e){}
+    rd.paused=false;syncBar();return;
+  }
+  startSpeech();
+}
+if('speechSynthesis' in window){
+  try{window.speechSynthesis.getVoices()}catch(e){}
+}
+
+/* ---------- 短文渲染（保留目标词高亮 + 点击查词） ---------- */
+function renderArticle(article,text,group){
+  var marker=rd.difficulty+'|'+text.length+'|'+group.map(function(w){return w.word}).join(',');
+  /* 原文已在页面上时保留原有高亮按钮与点击逻辑，不重建 DOM */
+  if(norm(article.textContent)===norm(text)){article.setAttribute('data-ti-rd',marker);return;}
+  var patterns=group.map(function(w){
+    var word=String(w.word);
+    if(/^[A-Za-z]+$/.test(word)){
+      var stem=word.toLowerCase().slice(0,Math.max(4,word.length-2));
+      return escRe(stem)+'[a-z]*';
+    }
+    return escRe(word);
+  });
+  var re=patterns.length?new RegExp('\\b((?:'+patterns.join('|')+'))\\b','gi'):null;
+  var parts=re?text.split(re):[text];
+  article.textContent='';
+  parts.forEach(function(part){
+    if(!part)return;
+    var hit=null;
+    if(/^[A-Za-z][A-Za-z' -]*$/.test(part)){
+      var low=part.toLowerCase();
+      for(var i=0;i<group.length;i++){
+        var word=String(group[i].word),wl=word.toLowerCase();
+        var stem=/^[A-Za-z]+$/.test(word)?wl.slice(0,Math.max(4,word.length-2)):wl;
+        if(low===wl||low.indexOf(stem)===0){hit=group[i];break;}
+      }
+    }
+    if(hit){
+      var b=document.createElement('button');
+      b.type='button';
+      b.className='mx-0.5 rounded bg-[var(--good)]/15 px-1 font-bold text-[var(--accent)] underline decoration-[var(--good)] decoration-2 underline-offset-4 ti-rd-hl';
+      b.style.minHeight='0';
+      b.setAttribute('aria-label','查看 '+hit.word+' 的释义');
+      b.textContent=part;
+      (function(word){
+        b.addEventListener('click',function(){
+          /* 转交原有词表按钮，复用原释义弹窗与发音 */
+          var aside=rd.section?rd.section.querySelector('aside'):null;
+          var target=aside?aside.querySelector('button[aria-label="查看 '+word+' 的释义"]'):null;
+          if(target)target.click();
+        });
+      })(hit.word);
+      article.appendChild(b);
+    }else{
+      var s=document.createElement('span');
+      s.textContent=part;
+      article.appendChild(s);
+    }
+  });
+  article.setAttribute('data-ti-rd',marker);
+}
+
+/* ---------- 工具栏 ---------- */
+function el(tag,cls,text){
+  var n=document.createElement(tag);
+  if(cls)n.className=cls;
+  if(text!=null)n.textContent=text;
+  return n;
+}
+function segButton(label,value,groupName,onPick){
+  var b=el('button','',label);
+  b.type='button';b.setAttribute('data-ti-rd-value',value);
+  b.setAttribute('aria-label',groupName+'：'+label);
+  b.addEventListener('click',function(){onPick(value)});
+  return b;
+}
+function buildBar(){
+  var bar=el('div','ti-rd-bar');
+  bar.setAttribute('aria-label','语境阅读工具');
+
+  var readBtn=el('button','ti-rd-btn','▶ 朗读全文');
+  readBtn.type='button';readBtn.setAttribute('aria-label','朗读全文');
+  readBtn.addEventListener('click',toggleSpeech);
+  var stopBtn=el('button','ti-rd-btn','■ 停止');
+  stopBtn.type='button';stopBtn.setAttribute('aria-label','停止朗读');
+  stopBtn.style.display='none';
+  stopBtn.addEventListener('click',stopSpeech);
+
+  var accentSeg=el('span','ti-rd-seg');
+  accentSeg.setAttribute('role','group');accentSeg.setAttribute('aria-label','发音切换');
+  var ukBtn=segButton('英音 UK','uk','发音',function(v){setAccent(v)});
+  var usBtn=segButton('美音 US','us','发音',function(v){setAccent(v)});
+  accentSeg.appendChild(ukBtn);accentSeg.appendChild(usBtn);
+
+  var diffSeg=el('span','ti-rd-seg');
+  diffSeg.setAttribute('role','group');diffSeg.setAttribute('aria-label','短文难度');
+  var basicBtn=segButton('基础词汇','basic','难度',function(v){setDifficulty(v)});
+  var ieltsBtn=segButton('雅思词汇・高难度','ielts','难度',function(v){setDifficulty(v)});
+  diffSeg.appendChild(basicBtn);diffSeg.appendChild(ieltsBtn);
+
+  var transBtn=el('button','ti-rd-btn','查看译文');
+  transBtn.type='button';transBtn.setAttribute('aria-expanded','false');
+  transBtn.addEventListener('click',function(){
+    rd.showTrans=!rd.showTrans;syncBar();
+  });
+
+  var typeBtn=el('button','ti-rd-btn ti-rd-btn-primary','短文打字');
+  typeBtn.type='button';typeBtn.setAttribute('aria-label','进入短文打字练习');
+  typeBtn.addEventListener('click',openTyping);
+
+  var trans=el('div','ti-rd-trans');
+  trans.style.display='none';
+  var transTitle=el('h3','','全文译文');
+  var transBody=el('p','');
+  trans.appendChild(transTitle);trans.appendChild(transBody);
+
+  bar.appendChild(readBtn);
+  bar.appendChild(stopBtn);
+  bar.appendChild(el('span','ti-rd-group-label','发音'));
+  bar.appendChild(accentSeg);
+  bar.appendChild(el('span','ti-rd-group-label','难度'));
+  bar.appendChild(diffSeg);
+  bar.appendChild(transBtn);
+  bar.appendChild(typeBtn);
+  bar.appendChild(trans);
+
+  rd.els={readBtn:readBtn,stopBtn:stopBtn,ukBtn:ukBtn,usBtn:usBtn,
+    basicBtn:basicBtn,ieltsBtn:ieltsBtn,transBtn:transBtn,typeBtn:typeBtn,
+    trans:trans,transBody:transBody};
+  return bar;
+}
+function setPressed(btn,on){
+  var v=on?'true':'false';
+  if(btn.getAttribute('aria-pressed')!==v)btn.setAttribute('aria-pressed',v);
+}
+function setText(node,text){if(node.textContent!==text)node.textContent=text}
+function syncBar(){
+  if(!rd.els)return;
+  var e=rd.els;
+  setPressed(e.ukBtn,rd.accent==='uk');
+  setPressed(e.usBtn,rd.accent==='us');
+  setPressed(e.basicBtn,rd.difficulty==='basic');
+  setPressed(e.ieltsBtn,rd.difficulty==='ielts');
+  setText(e.readBtn,rd.speaking?(rd.paused?'▶ 继续朗读':'❚❚ 暂停朗读'):'▶ 朗读全文');
+  setPressed(e.readBtn,rd.speaking);
+  var stopDisplay=rd.speaking?'':'none';
+  if(e.stopBtn.style.display!==stopDisplay)e.stopBtn.style.display=stopDisplay;
+  setText(e.transBtn,rd.showTrans?'隐藏译文':'查看译文');
+  var expanded=rd.showTrans?'true':'false';
+  if(e.transBtn.getAttribute('aria-expanded')!==expanded)
+    e.transBtn.setAttribute('aria-expanded',expanded);
+  setPressed(e.transBtn,rd.showTrans);
+  var transDisplay=rd.showTrans?'':'none';
+  if(e.trans.style.display!==transDisplay)e.trans.style.display=transDisplay;
+  if(rd.showTrans){
+    var cn=currentCn();
+    if(cn!==rd.lastTrans){rd.lastTrans=cn;e.transBody.textContent=cn;}
+  }
+}
+function setAccent(v){
+  if(rd.accent===v)return;
+  rd.accent=v;
+  if(rd.speaking)startSpeech(); /* 以新口音从头朗读 */
+  else syncBar();
+}
+function setDifficulty(v){
+  if(rd.difficulty===v)return;
+  stopSpeech();
+  rd.difficulty=v;
+  if(v==='basic'&&!rd.basic)rd.basic=generateBasic(rd.group);
+  rd.lastTrans='';
+  if(rd.article)renderArticle(rd.article,currentText(),rd.group);
+  syncBar();
+}
+
+/* ---------- 短文打字（复用高频连击风格与机制） ---------- */
+function openTyping(){
+  if(rd.typing)return;
+  stopSpeech();
+  var text=currentText();if(!text)return;
+  var overlay=el('div','ti-rd-type');
+  overlay.setAttribute('role','dialog');
+  overlay.setAttribute('aria-modal','true');
+  overlay.setAttribute('aria-label','短文打字练习');
+  var inner=el('div','ti-rd-type-inner');
+
+  var head=el('div','ti-rd-type-head');
+  var backBtn=el('button','ti-rd-btn','← 返回语境阅读');
+  backBtn.type='button';
+  backBtn.addEventListener('click',closeTyping);
+  var title=el('span','ti-rd-type-title','短文打字');
+  var stats=el('span','ti-rd-type-stats');
+  head.appendChild(backBtn);head.appendChild(title);head.appendChild(stats);
+
+  var hint=el('p','ti-rd-type-hint',
+    (rd.difficulty==='basic'?'基础词汇版':'雅思词汇版')+
+    ' · 照着短文逐字打，空格切到下一个词；打错标红，退格修正后标黄。');
+
+  var textBox=el('div','ti-rd-type-text');
+  textBox.setAttribute('aria-label','短文打字区，点击后开始打字');
+  var caret=el('div','ti-rd-caret');
+  caret.setAttribute('aria-hidden','true');
+  textBox.appendChild(caret);
+
+  var input=document.createElement('input');
+  input.className='ti-rd-hidden-input';
+  input.setAttribute('aria-label','短文打字输入');
+  input.setAttribute('autocomplete','off');
+  input.setAttribute('autocapitalize','off');
+  input.setAttribute('autocorrect','off');
+  input.setAttribute('spellcheck','false');
+
+  var done=el('div','ti-rd-type-done');
+  done.style.display='none';
+  var doneTitle=el('h3','','打完了！');
+  var doneBody=el('p','');
+  var doneActions=el('div','ti-rd-type-actions');
+  var againBtn=el('button','ti-rd-btn','再打一次');
+  againBtn.type='button';
+  againBtn.addEventListener('click',function(){resetTyping()});
+  var doneBack=el('button','ti-rd-btn ti-rd-btn-primary','返回语境阅读');
+  doneBack.type='button';
+  doneBack.addEventListener('click',closeTyping);
+  doneActions.appendChild(againBtn);doneActions.appendChild(doneBack);
+  done.appendChild(doneTitle);done.appendChild(doneBody);done.appendChild(doneActions);
+
+  var foot=el('div','ti-rd-type-foot');
+  var restartBtn=el('button','ti-rd-btn','重新开始');
+  restartBtn.type='button';
+  restartBtn.addEventListener('click',function(){resetTyping()});
+  foot.appendChild(restartBtn);
+
+  inner.appendChild(head);inner.appendChild(hint);
+  inner.appendChild(textBox);inner.appendChild(input);
+  inner.appendChild(done);inner.appendChild(foot);
+  overlay.appendChild(inner);
+  document.body.appendChild(overlay);
+
+  rd.typing={
+    overlay:overlay,textBox:textBox,caret:caret,input:input,
+    stats:stats,done:done,doneBody:doneBody,
+    text:text,pos:0,status:[],wasBad:[],charEls:[],tokens:[],
+    score:0,totalKeys:0,correctKeys:0,startedAt:0,finished:false,
+    tokenStartAt:0,tokenBackspaces:0,awarded:{}
+  };
+  buildTypingText();
+  textBox.addEventListener('click',function(){focusTyping()});
+  overlay.addEventListener('click',function(ev){
+    if(ev.target===overlay||ev.target===inner)focusTyping();
+  });
+  input.addEventListener('input',function(ev){
+    if(ev.isComposing)return;
+    var data=ev.data;
+    input.value='';
+    if(data)for(var i=0;i<data.length;i++)typeChar(data[i]);
+  });
+  input.addEventListener('compositionend',function(ev){
+    var data=ev.data;input.value='';
+    if(data)for(var i=0;i<data.length;i++)typeChar(data[i]);
+  });
+  updateTypingStats();
+  focusTyping();
+  requestAnimationFrame(placeCaret);
+  window.setTimeout(placeCaret,320);
+}
+function focusTyping(){
+  if(rd.typing){try{rd.typing.input.focus({preventScroll:true})}catch(e){rd.typing.input.focus()}}
+}
+function buildTypingText(){
+  var t=rd.typing;
+  /* 清掉旧字符（保留 caret） */
+  Array.prototype.slice.call(t.textBox.childNodes).forEach(function(n){
+    if(n!==t.caret)t.textBox.removeChild(n);
+  });
+  t.charEls=[];t.tokens=[];t.status=[];t.wasBad=[];
+  var parts=t.text.split(/(\s+)/);
+  var idx=0;
+  parts.forEach(function(part){
+    if(!part)return;
+    if(/^\s+$/.test(part)){
+      for(var i=0;i<part.length;i++){
+        var sp=el('span','ti-rd-ch ti-rd-space',' ');
+        sp.setAttribute('data-ti-rd-i',String(idx));
+        t.textBox.appendChild(sp);
+        t.charEls[idx]=sp;t.status[idx]='';t.wasBad[idx]=false;idx++;
+      }
+      return;
+    }
+    var wrap=el('span','ti-rd-word');
+    var start=idx;
+    for(var j=0;j<part.length;j++){
+      var ch=el('span','ti-rd-ch',part[j]);
+      ch.setAttribute('data-ti-rd-i',String(idx));
+      wrap.appendChild(ch);
+      t.charEls[idx]=ch;t.status[idx]='';t.wasBad[idx]=false;idx++;
+    }
+    t.textBox.appendChild(wrap);
+    t.tokens.push({start:start,end:idx,wrap:wrap,text:part});
+  });
+}
+function resetTyping(){
+  var t=rd.typing;if(!t)return;
+  t.pos=0;t.score=0;t.totalKeys=0;t.correctKeys=0;t.startedAt=0;
+  t.finished=false;t.tokenStartAt=0;t.tokenBackspaces=0;t.awarded={};
+  t.done.style.display='none';
+  buildTypingText();
+  updateTypingStats();
+  placeCaret();
+  focusTyping();
+}
+function closeTyping(){
+  if(!rd.typing)return;
+  var overlay=rd.typing.overlay;
+  rd.typing=null;
+  if(overlay.parentNode)overlay.parentNode.removeChild(overlay);
+  tick();
+  if(rd.els&&rd.els.typeBtn){try{rd.els.typeBtn.focus({preventScroll:true})}catch(e){}}
+}
+function placeCaret(){
+  var t=rd.typing;if(!t)return;
+  var len=t.text.length;
+  var target=t.charEls[Math.min(t.pos,len-1)];
+  if(!target)return;
+  var boxRect=t.textBox.getBoundingClientRect();
+  var r=target.getBoundingClientRect();
+  var fontSize=parseFloat(window.getComputedStyle(t.textBox).fontSize)||24;
+  var w=Math.max(r.width,Math.round(fontSize*0.42));
+  var h=Math.round(fontSize*0.86);
+  var x=r.left-boxRect.left+(t.pos>=len?r.width:0)-2;
+  var y=r.top-boxRect.top+Math.round((r.height-h)/2)+Math.round(fontSize*0.08);
+  t.caret.style.width=(w+4)+'px';
+  t.caret.style.height=h+'px';
+  t.caret.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)';
+}
+function tokenAt(pos){
+  var t=rd.typing;
+  for(var i=0;i<t.tokens.length;i++)
+    if(pos>=t.tokens[i].start&&pos<t.tokens[i].end)return t.tokens[i];
+  return null;
+}
+function awardToken(token){
+  var t=rd.typing;
+  if(!token||t.awarded[token.start])return;
+  t.awarded[token.start]=1;
+  var letters=token.text.replace(/[^A-Za-z]/g,'');
+  if(letters.length<3)return; /* a / is 等短词不刷屏 */
+  var bad=0,fixed=0;
+  for(var i=token.start;i<token.end;i++){
+    if(t.status[i]==='bad')bad++;
+    if(t.status[i]==='fixed')fixed++;
+  }
+  var now=performance.now();
+  var dur=t.tokenStartAt?Math.max(now-t.tokenStartAt,250):0;
+  var wpm=dur?Math.min(120,Math.round((token.text.length/5)/(dur/60000))):0;
+  var clean=bad===0&&fixed===0&&t.tokenBackspaces===0;
+  var tier=grade(wpm,clean,bad);
+  t.score+=tier.points;
+  var old=t.textBox.querySelectorAll('.ti-rd-micro');
+  if(old.length>=4)old[0].remove();
+  var label=el('span','ti-rd-micro '+tier.cls);
+  label.setAttribute('aria-hidden','true');
+  label.innerHTML=tier.label+' · +'+tier.points+
+    (wpm>0?' <span class="ti-rd-wpm">'+wpm+' wpm</span>':'');
+  token.wrap.appendChild(label);
+  window.setTimeout(function(){if(label.parentNode)label.remove()},1700);
+}
+function typeChar(ch){
+  var t=rd.typing;
+  if(!t||t.finished||t.pos>=t.text.length)return;
+  if(!t.startedAt)t.startedAt=performance.now();
+  var token=tokenAt(t.pos);
+  if(token&&t.pos===token.start&&!t.tokenStartAt){
+    t.tokenStartAt=performance.now();t.tokenBackspaces=0;
+  }
+  var expected=t.text[t.pos];
+  var correct=ch===expected||
+    (expected===' '&&ch===' ')||
+    ch.toLowerCase()===expected.toLowerCase();
+  var idx=t.pos;
+  t.totalKeys++;
+  if(correct){
+    t.correctKeys++;
+    t.status[idx]=t.wasBad[idx]?'fixed':'ok';
+  }else{
+    t.status[idx]='bad';t.wasBad[idx]=true;
+  }
+  /* 立即变色：最后一个字母也在切换/结算前先呈现已完成状态 */
+  var node=t.charEls[idx];
+  if(node){
+    node.classList.remove('ti-rd-ok','ti-rd-bad','ti-rd-fixed');
+    node.classList.add('ti-rd-'+t.status[idx]);
+  }
+  t.pos++;
+  /* 完成一个单词并切到下一个词时触发微反馈 */
+  var finishedToken=null;
+  for(var i=0;i<t.tokens.length;i++){
+    if(expected===' '&&t.tokens[i].end===idx)finishedToken=t.tokens[i];
+    if(t.pos>=t.text.length&&t.tokens[i].end===t.pos)finishedToken=t.tokens[i];
+  }
+  if(finishedToken){
+    awardToken(finishedToken);
+    t.tokenStartAt=0;t.tokenBackspaces=0;
+  }
+  if(t.pos>=t.text.length){
+    t.finished=true;
+    placeCaret();
+    updateTypingStats();
+    var acc=t.totalKeys?Math.round(t.correctKeys/t.totalKeys*100):100;
+    var mins=t.startedAt?(performance.now()-t.startedAt)/60000:0;
+    var wpm=mins>0?Math.min(200,Math.round((t.correctKeys/5)/mins)):0;
+    t.doneBody.textContent='速度 '+wpm+' wpm · 准确率 '+acc+'% · 短文打字分 +'+t.score;
+    window.setTimeout(function(){
+      if(rd.typing===t)t.done.style.display='';
+    },160);
+    return;
+  }
+  placeCaret();
+  updateTypingStats();
+}
+function typeBackspace(){
+  var t=rd.typing;
+  if(!t||t.finished||t.pos<=0)return;
+  t.pos--;
+  t.tokenBackspaces++;
+  var idx=t.pos;
+  /* 保留 wasBad：修正打对后标黄计入反馈 */
+  t.status[idx]='';
+  var node=t.charEls[idx];
+  if(node)node.classList.remove('ti-rd-ok','ti-rd-bad','ti-rd-fixed');
+  var token=tokenAt(idx);
+  if(token&&idx===token.start)t.tokenStartAt=0;
+  placeCaret();
+  updateTypingStats();
+}
+function updateTypingStats(){
+  var t=rd.typing;if(!t)return;
+  var pct=t.text.length?Math.round(t.pos/t.text.length*100):0;
+  var acc=t.totalKeys?Math.round(t.correctKeys/t.totalKeys*100):100;
+  var mins=t.startedAt?(performance.now()-t.startedAt)/60000:0;
+  var wpm=mins>0.002?Math.min(200,Math.round((t.correctKeys/5)/mins)):0;
+  t.stats.innerHTML='进度 <strong>'+pct+'%</strong> · '+wpm+' wpm · 准确率 '+acc+
+    '% · 短文打字分 <strong>+'+t.score+'</strong>';
+}
+document.addEventListener('keydown',function(e){
+  if(!rd.typing)return;
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeTyping();return;}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='Backspace'){e.preventDefault();e.stopPropagation();typeBackspace();return;}
+  if(e.key&&e.key.length===1){
+    e.preventDefault();e.stopPropagation();
+    typeChar(e.key);
+  }
+},true);
+window.addEventListener('resize',function(){placeCaret()});
+
+/* ---------- 挂载到语境阅读区域 ---------- */
+function findReadingSection(){
+  var hs=document.querySelectorAll('h2');
+  for(var i=0;i<hs.length;i++){
+    if(hs[i].textContent.trim()==='语境阅读'){
+      var section=hs[i].closest?hs[i].closest('section'):null;
+      if(section&&section.querySelector('article'))return section;
+    }
+  }
+  return null;
+}
+function groupFromAside(section){
+  var out=[];
+  var btns=section.querySelectorAll('aside button[aria-label^="查看 "]');
+  btns.forEach(function(b){
+    var m=/^查看 (.+) 的释义$/.exec(b.getAttribute('aria-label')||'');
+    if(!m)return;
+    var spans=b.querySelectorAll('span');
+    out.push({word:m[1],pos:'',translation:spans[1]?spans[1].textContent:'',
+      exampleEn:'',exampleCn:''});
+  });
+  return out;
+}
+function tick(){
+  var section=findReadingSection();
+  if(!section){
+    if(rd.speaking)stopSpeech();
+    rd.section=null;rd.article=null;
+    return;
+  }
+  var article=section.querySelector('article');
+  var sess=sessionData();
+  var group=(sess&&sess.stage===4&&Array.isArray(sess.group)&&sess.group.length)
+    ?sess.group:groupFromAside(section);
+  var passage=(sess&&sess.stage===4&&sess.passage)?sess.passage:'';
+  var key=((sess&&sess.startedAt)||'')+'|'+group.map(function(w){return w.word}).join(',')+
+    '|'+(passage?passage.length:norm(article.textContent).length);
+  if(key!==rd.key){
+    stopSpeech();
+    if(rd.typing)closeTyping();
+    rd.key=key;rd.group=group;rd.basic=null;
+    rd.difficulty='ielts';rd.showTrans=false;rd.lastTrans='';
+    rd.original=passage||norm(article.textContent);
+  }else if(passage&&rd.original!==passage&&rd.difficulty==='ielts'){
+    rd.original=passage;
+  }
+  rd.section=section;rd.article=article;
+  if(!rd.bar)rd.bar=buildBar();
+  if(rd.bar.parentNode!==section){
+    var intro=section.querySelector(':scope > p');
+    if(intro&&intro.nextSibling)section.insertBefore(rd.bar,intro.nextSibling);
+    else if(intro)section.appendChild(rd.bar);
+    else section.insertBefore(rd.bar,section.children[1]||null);
+  }
+  /* React 重渲染会还原原文：按当前难度重新呈现（目标词不变） */
+  renderArticle(article,currentText(),rd.group);
+  syncBar();
+}
+var scheduled=false;
+var mo=new MutationObserver(function(){
+  if(rd.typing)return; /* 打字界面自有 DOM，不触发阅读区同步 */
+  if(!scheduled){
+    scheduled=true;
+    requestAnimationFrame(function(){scheduled=false;tick();});
+  }
+});
+function start(){
+  if(!document.body)return;
+  mo.observe(document.body,{childList:true,subtree:true});
+  tick();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);
+else start();
+
+window.__tiReading={
+  generateBasic:generateBasic,
+  translateOriginal:translateOriginal,
+  grade:grade,
+  state:function(){return{difficulty:rd.difficulty,accent:rd.accent,
+    group:rd.group.map(function(w){return w.word}),
+    text:currentText(),cn:currentCn(),speaking:rd.speaking,paused:rd.paused}}
+};
+})();
+</script>
 </body>
 </html>
